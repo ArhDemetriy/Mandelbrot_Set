@@ -105,6 +105,7 @@ export class ComputePass64 {
     state2: DataTexture;
   }) {
     return {
+      u_zero: { value: 0.0 },
       u_const: {
         /** iterationsPerFrame, maxIterations */
         value: new Vector2(iterationsPerFrame, maxIterations),

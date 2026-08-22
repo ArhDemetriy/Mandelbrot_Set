@@ -147,8 +147,7 @@ export class MandelbrotEngine {
   private currentWidth: number;
   private currentZoom: number;
   private isF64Zoom() {
-    return true;
-    // return false;
+    return this.currentZoom > 35000;
   }
 
   public setOffset(offset: [number, number]) {
@@ -328,6 +327,45 @@ export class MandelbrotEngine {
 
   public forceReset() {
     this.targets.clear(this.gl);
+  }
+
+  public debugPixel(x: number, y: number) {
+    const gl = this.gl.getContext() as WebGL2RenderingContext;
+    const target = this.targets.readTarget;
+
+    const result = new Float32Array(4); // pc_result (location 0)
+    const state1 = new Float32Array(4); // pc_state1 (location 1 - HI)
+    const state2 = new Float32Array(4); // pc_state2 (location 2 - LO)
+
+    // Привязываем Target через Three.js (bindFramebuffer)
+    this.gl.setRenderTarget(target);
+
+    // Считываем напрямую через WebGL2 API без сброса buffers от Three.js
+    gl.readBuffer(gl.COLOR_ATTACHMENT0);
+    gl.readPixels(x, y, 1, 1, gl.RGBA, gl.FLOAT, result);
+
+    gl.readBuffer(gl.COLOR_ATTACHMENT1);
+    gl.readPixels(x, y, 1, 1, gl.RGBA, gl.FLOAT, state1);
+
+    gl.readBuffer(gl.COLOR_ATTACHMENT2);
+    gl.readPixels(x, y, 1, 1, gl.RGBA, gl.FLOAT, state2);
+
+    // Восстанавливаем дефолтное состояние
+    gl.readBuffer(gl.COLOR_ATTACHMENT0);
+    this.gl.setRenderTarget(null);
+
+    const data = {
+      iterations: result[0],
+      dotZ_hi: result[1],
+      status: result[2],
+      z_x: { hi: state1[0], lo: state2[0] },
+      z_y: { hi: state1[1], lo: state2[1] },
+      dz_x: { hi: state1[2], lo: state2[2] },
+      dz_y: { hi: state1[3], lo: state2[3] },
+    };
+
+    console.log(`--- Pixel [${x}, ${y}] Real Data ---`, data);
+    return data;
   }
 
   private static getRenderTargetOptions() {
