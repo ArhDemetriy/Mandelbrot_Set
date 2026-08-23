@@ -1,6 +1,6 @@
 import { GLSL3, ShaderMaterial, type ShaderMaterialProperties, type Texture, Vector4, type WebGLRenderer } from 'three';
 
-import shiftShader from '@/shaders/mandelbrot/2D/mandelbrotF32Shift.frag?raw';
+import shiftShader from '@/shaders/mandelbrot/2D/mandelbrotF64Shift.frag?raw';
 import vertexShader from '@/shaders/mandelbrot/mandelbrot.vert?raw';
 
 export class ShiftPass<TTexture extends Texture = Texture> {
@@ -15,7 +15,8 @@ export class ShiftPass<TTexture extends Texture = Texture> {
     width: number;
     height: number;
     result: TTexture;
-    state: TTexture;
+    state1: TTexture;
+    state2: TTexture;
   }) {
     this.quadRender = render;
 
@@ -27,12 +28,23 @@ export class ShiftPass<TTexture extends Texture = Texture> {
     });
   }
 
-  public render({ gl, result, state }: { gl: WebGLRenderer; result: TTexture; state: TTexture }) {
+  public render({
+    gl,
+    result,
+    state1,
+    state2,
+  }: {
+    gl: WebGLRenderer;
+    result: TTexture;
+    state1: TTexture;
+    state2: TTexture;
+  }) {
     if (!this.existShift()) return;
 
     const uniforms = this.getUniforms();
     uniforms.u_prev_result.value = result;
-    uniforms.u_prev_state.value = state;
+    uniforms.u_prev_state1.value = state1;
+    uniforms.u_prev_state2.value = state2;
 
     this.quadRender({ gl, material: this.material });
   }
@@ -80,12 +92,14 @@ export class ShiftPass<TTexture extends Texture = Texture> {
     width,
     height,
     result,
-    state,
+    state1,
+    state2,
   }: {
     width: number;
     height: number;
     result: TTexture;
-    state: TTexture;
+    state1: TTexture;
+    state2: TTexture;
   }) {
     return {
       u_offset: {
@@ -93,7 +107,8 @@ export class ShiftPass<TTexture extends Texture = Texture> {
         value: new Vector4(0, 0, width, height),
       },
       u_prev_result: { value: result },
-      u_prev_state: { value: state },
+      u_prev_state1: { value: state1 },
+      u_prev_state2: { value: state2 },
     } satisfies ShaderMaterialProperties['uniforms'];
   }
 }

@@ -66,7 +66,8 @@ export class MandelbrotEngine {
     this.shiftPass = new ShiftPass({
       render,
       result: currentTextures[0],
-      state: currentTextures[1],
+      state1: currentTextures[1],
+      state2: currentTextures[2],
       width,
       height,
     });
@@ -147,7 +148,7 @@ export class MandelbrotEngine {
   private currentWidth: number;
   private currentZoom: number;
   private isF64Zoom() {
-    return this.currentZoom > 35000;
+    return this.currentZoom > 15000; // подобрано вручную
   }
 
   public setOffset(offset: [number, number]) {
@@ -230,7 +231,8 @@ export class MandelbrotEngine {
     this.shiftPass.render({
       gl,
       result: textures[0],
-      state: textures[1],
+      state1: textures[1],
+      state2: textures[2],
     });
 
     const completeShift = this.shiftPass.resetShift();
@@ -246,23 +248,43 @@ export class MandelbrotEngine {
     textures = this.targets.currentTextures;
     gl.setRenderTarget(this.targets.writeTarget);
 
-    this.computePass.render({
-      gl,
-      result: textures[0],
-      state: textures[1],
-      scissors,
-    });
+    if (this.isF64Zoom()) {
+      this.computePass64.render({
+        gl,
+        result: textures[0],
+        state1: textures[1],
+        state2: textures[2],
+        scissors,
+      });
+    } else {
+      this.computePass.render({
+        gl,
+        result: textures[0],
+        state: textures[1],
+        scissors,
+      });
+    }
 
     this.targets.swap();
     textures = this.targets.currentTextures;
     gl.setRenderTarget(this.targets.writeTarget);
 
-    this.computePass.render({
-      gl,
-      result: textures[0],
-      state: textures[1],
-      scissors,
-    });
+    if (this.isF64Zoom()) {
+      this.computePass64.render({
+        gl,
+        result: textures[0],
+        state1: textures[1],
+        state2: textures[2],
+        scissors,
+      });
+    } else {
+      this.computePass.render({
+        gl,
+        result: textures[0],
+        state: textures[1],
+        scissors,
+      });
+    }
 
     this.targets.swap();
     this.gl.setRenderTarget(null);
