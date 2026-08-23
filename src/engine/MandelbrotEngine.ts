@@ -201,8 +201,15 @@ export class MandelbrotEngine {
     if (!this.isFullCompute()) {
       this.compute(...props);
 
-      if (this.iterations == MandelbrotEngine.iterationsPerFrame * 5) {
-        this.debugPixel(100, 100);
+      if (this.isFullCompute()) {
+        const initX = Math.round(this.currentWidth / 2 - 3);
+        const initY = Math.round(this.currentHeight / 2 - 3);
+
+        const length = 7;
+        const pixelsData = Array.from({ length }, (_, y) =>
+          Array.from({ length }, (_, x) => this.debugPixel(initX + x, initY + y))
+        );
+        console.log(`--- Real Data ---`, pixelsData);
       }
 
       this.screen(...props);
@@ -377,13 +384,13 @@ export class MandelbrotEngine {
     const data = {
       iterations: result[0],
       status: result[3],
+      pixel: { x, y },
       scene_coords: { x: sceneX, y: sceneY },
       dotZ: { hi: result[1], lo: result[2] },
       z_x: { hi: state1[0], lo: state2[0] },
       z_y: { hi: state1[1], lo: state2[1] },
     };
 
-    console.log(`--- Pixel [${x}, ${y}] Real Data ---`, data);
     return data;
   }
 

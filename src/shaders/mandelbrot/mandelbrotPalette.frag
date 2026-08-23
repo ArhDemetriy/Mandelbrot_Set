@@ -159,6 +159,11 @@ void main() {
 
     ivec2 pixelCoord = ivec2(gl_FragCoord.xy);
     vec4 data = texelFetch(u_compute_result, pixelCoord, 0);
+    // bool isDebugPixel = distance(gl_FragCoord.xy, u_resolution.xy) <= 4.0;
+    // if(isDebugPixel) {
+    //     pc_color = vec4(0.0, 0.0, 0.0, 1.0);
+    //     return;
+    // }
 
     float status = data.w;
 

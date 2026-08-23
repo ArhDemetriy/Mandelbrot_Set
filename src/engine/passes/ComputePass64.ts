@@ -68,11 +68,14 @@ export class ComputePass64 {
   }
 
   public setOffset(offset: [number, number]) {
-    this.getUniforms().u_offset.value.set(offset[0], offset[1], 0, 0);
+    const [xHi, xLo] = split64(offset[0]);
+    const [yHi, yLo] = split64(offset[1]);
+    this.getUniforms().u_offset.value.set(xHi, yHi, xLo, yLo);
   }
 
   public setScale({ zoom, width, height }: { zoom: number; height: number; width: number }) {
-    this.getUniforms().u_view.value.set(1 / (zoom * height), 0, width / 2, height / 2);
+    const [sHi, sLo] = split64(1 / (zoom * height));
+    this.getUniforms().u_view.value.set(sHi, sLo, width / 2, height / 2);
   }
 
   public dispose() {
@@ -104,6 +107,10 @@ export class ComputePass64 {
     state1: DataTexture;
     state2: DataTexture;
   }) {
+    const [xHi, xLo] = split64(offset[0]);
+    const [yHi, yLo] = split64(offset[1]);
+    const [sHi, sLo] = split64(1 / (zoom * height));
+
     return {
       u_zero: { value: 0.0 },
       u_const: {
@@ -112,15 +119,21 @@ export class ComputePass64 {
       },
       u_offset: {
         /** ...offset */
-        value: new Vector4(offset[0], offset[1], 0, 0),
+        value: new Vector4(xHi, yHi, xLo, yLo),
       },
       u_view: {
         /** 1/(zoom*height), width/2, height/2  */
-        value: new Vector4(1 / (zoom * height), 0, width / 2, height / 2),
+        value: new Vector4(sHi, sLo, width / 2, height / 2),
       },
       u_prev_result: { value: result },
       u_prev_state1: { value: state1 },
       u_prev_state2: { value: state2 },
     } satisfies ShaderMaterialProperties['uniforms'];
   }
+}
+
+function split64(val: number): [number, number] {
+  const hi = Math.fround(val);
+  const lo = val - hi;
+  return [hi, lo];
 }

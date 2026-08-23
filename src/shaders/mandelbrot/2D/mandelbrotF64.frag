@@ -27,28 +27,13 @@ uniform sampler2D u_prev_state2;
 #define LIM_FRAME -4.0
 #define LIM_MAX -5.0
 
-// Барьер оптимизации: запрещает компилятору упрощать алгебраические выражения
-float opt_barrier(float val) {
-    return val + u_zero;
+// Битовый барьер: превращает float в int и обратно через XOR с uniform-нулем.
+// Ни один компилятор в мире не сможет оптимизировать плавающую точку через битовые операции.
+float break_opt(float val) {
+    return intBitsToFloat(floatBitsToInt(val) ^ floatBitsToInt(u_zero));
 }
 
-// Knuth TwoSum с барьером
-vec2 ds_add(vec2 a, vec2 b) {
-    float hi = a.x + b.x;
-    float hi_b = opt_barrier(hi);
-    float v = hi_b - a.x;
-    float lo = (a.x - (hi_b - v)) + (b.x - v) + a.y + b.y;
-
-    float hi_final = hi + lo;
-    float lo_final = lo - (opt_barrier(hi_final) - hi);
-    return vec2(hi_final, lo_final);
-}
-
-vec2 ds_sub(vec2 a, vec2 b) {
-    return ds_add(a, vec2(-b.x, -b.y));
-}
-
-// Побитовый split без использования fma
+// Побитовый split mantissa (12 бит)
 vec2 split(float a) {
     uint u = floatBitsToUint(a);
     uint u_hi = u & 0xFFFFF000u;
@@ -57,22 +42,47 @@ vec2 split(float a) {
     return vec2(a_hi, a_lo);
 }
 
-// Умножение DS (Dekker) для GLSL 3.00
+// Knuth TwoSum с непробиваемым битовым барьером
+vec2 ds_add(vec2 a, vec2 b) {
+    float hi = a.x + b.x;
+    float v = break_opt(hi) - a.x;
+    float a_err = a.x - (break_opt(hi) - v);
+    float b_err = b.x - v;
+    float lo = a_err + b_err + (a.y + b.y);
+
+    float hi_final = hi + lo;
+    float lo_final = lo - (break_opt(hi_final) - hi);
+    return vec2(hi_final, lo_final);
+}
+
+vec2 ds_sub(vec2 a, vec2 b) {
+    return ds_add(a, vec2(-b.x, -b.y));
+}
+
+// Dekker TwoProduct для GLSL
 vec2 ds_mul(vec2 a, vec2 b) {
     vec2 a_sp = split(a.x);
     vec2 b_sp = split(b.x);
 
-    float c11 = a.x * b.x;
-    float c21 = ((a_sp.x * b_sp.x - c11) + a_sp.x * b_sp.y + a_sp.y * b_sp.x) + a_sp.y * b_sp.y;
-    float c2 = a.x * b.y + a.y * b.x;
+    float p1 = a.x * b.x;
+    float p2 = (a_sp.x * b_sp.x - p1) + a_sp.x * b_sp.y + a_sp.y * b_sp.x + a_sp.y * b_sp.y;
+    float p3 = p2 + a.x * b.y + a.y * b.x;
 
-    float t1 = c11 + c2;
-    float t1_b = opt_barrier(t1);
-    float e = t1_b - c11;
-    float t2 = c21 + ((c2 - e) + (c11 - (t1_b - e))) + a.y * b.y;
+    float hi = p1 + p3;
+    float lo = p3 - (break_opt(hi) - p1);
+    return vec2(hi, lo);
+}
 
-    float hi = t1 + t2;
-    float lo = t2 - (opt_barrier(hi) - t1);
+// Специализированное точное возведение в квадрат
+vec2 ds_sqr(vec2 a) {
+    vec2 a_sp = split(a.x);
+
+    float p1 = a.x * a.x;
+    float p2 = (a_sp.x * a_sp.x - p1) + 2.0 * a_sp.x * a_sp.y + a_sp.y * a_sp.y;
+    float p3 = p2 + 2.0 * a.x * a.y;
+
+    float hi = p1 + p3;
+    float lo = p3 - (break_opt(hi) - p1);
     return vec2(hi, lo);
 }
 
@@ -115,8 +125,8 @@ void main() {
 
     int iterationOnFrame = int(u_const.x);
     for(int i = 0; i < iterationOnFrame; i++) {
-        vec2 z2x = ds_mul(z_x, z_x);
-        vec2 z2y = ds_mul(z_y, z_y);
+        vec2 z2x = ds_sqr(z_x);
+        vec2 z2y = ds_sqr(z_y);
 
         vec2 dotZ = ds_add(z2x, z2y);
         if(dotZ.x > 4.0) {
@@ -127,7 +137,7 @@ void main() {
         }
 
         vec2 zxy = ds_mul(z_x, z_y);
-        vec2 zxy2 = ds_add(zxy, zxy);
+        vec2 zxy2 = vec2(zxy.x * 2.0, zxy.y * 2.0);
 
         z_x = ds_add(ds_sub(z2x, z2y), c_x);
         z_y = ds_add(zxy2, c_y);
@@ -150,7 +160,7 @@ void main() {
 
     float currentIteration = float(prevIterations + iterationOnFrame);
     bool outOfMaxIterations = currentIteration >= u_const.y;
-    vec2 dotZ = ds_add(ds_mul(z_x, z_x), ds_mul(z_y, z_y));
+    vec2 dotZ = ds_add(ds_sqr(z_x), ds_sqr(z_y));
 
     pc_result = vec4(currentIteration, dotZ, outOfMaxIterations ? LIM_MAX : LIM_FRAME);
     pc_state1 = vec4(z_x.x, z_y.x, dz_x.x, dz_y.x);
