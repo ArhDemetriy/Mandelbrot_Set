@@ -200,6 +200,11 @@ export class MandelbrotEngine {
 
     if (!this.isFullCompute()) {
       this.compute(...props);
+
+      if (this.iterations == MandelbrotEngine.iterationsPerFrame * 5) {
+        this.debugPixel(100, 100);
+      }
+
       this.screen(...props);
       this.invalidate();
       return;
@@ -330,17 +335,32 @@ export class MandelbrotEngine {
   }
 
   public debugPixel(x: number, y: number) {
-    const gl = this.gl.getContext() as WebGL2RenderingContext;
-    const target = this.targets.readTarget;
+    // 1. Математика перевода экранных координат в мировые
+    const width = this.currentWidth;
+    const height = this.currentHeight;
+    const zoom = this.currentZoom;
+    const offset = this.currentOffset;
 
+    // gl_FragCoord.xy берет центр пикселя (+0.5). Вычитаем u_view.zw (width/2)
+    const coordX = x + 0.5 - width / 2;
+    const coordY = y + 0.5 - height / 2;
+
+    // Масштабирование на u_view.xy
+    const scale = 1 / (zoom * height);
+
+    // Прибавление u_offset
+    const sceneX = offset[0] + coordX * scale;
+    const sceneY = offset[1] + coordY * scale;
+
+    // 2. Чтение данных из GPU
     const result = new Float32Array(4); // pc_result (location 0)
     const state1 = new Float32Array(4); // pc_state1 (location 1 - HI)
     const state2 = new Float32Array(4); // pc_state2 (location 2 - LO)
 
-    // Привязываем Target через Three.js (bindFramebuffer)
+    const gl = this.gl.getContext() as WebGL2RenderingContext;
+    const target = this.targets.readTarget;
     this.gl.setRenderTarget(target);
 
-    // Считываем напрямую через WebGL2 API без сброса buffers от Three.js
     gl.readBuffer(gl.COLOR_ATTACHMENT0);
     gl.readPixels(x, y, 1, 1, gl.RGBA, gl.FLOAT, result);
 
@@ -350,18 +370,17 @@ export class MandelbrotEngine {
     gl.readBuffer(gl.COLOR_ATTACHMENT2);
     gl.readPixels(x, y, 1, 1, gl.RGBA, gl.FLOAT, state2);
 
-    // Восстанавливаем дефолтное состояние
     gl.readBuffer(gl.COLOR_ATTACHMENT0);
     this.gl.setRenderTarget(null);
 
+    // 3. Формирование лога
     const data = {
       iterations: result[0],
-      dotZ_hi: result[1],
-      status: result[2],
+      status: result[3],
+      scene_coords: { x: sceneX, y: sceneY },
+      dotZ: { hi: result[1], lo: result[2] },
       z_x: { hi: state1[0], lo: state2[0] },
       z_y: { hi: state1[1], lo: state2[1] },
-      dz_x: { hi: state1[2], lo: state2[2] },
-      dz_y: { hi: state1[3], lo: state2[3] },
     };
 
     console.log(`--- Pixel [${x}, ${y}] Real Data ---`, data);
