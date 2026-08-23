@@ -12,4 +12,5 @@ export default defineConfig({
     },
   },
   base: '/Mandelbrot_Set/',
+  build: { outDir: 'docs' },
 });
