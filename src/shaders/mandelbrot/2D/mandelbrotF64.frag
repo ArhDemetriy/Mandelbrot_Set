@@ -1,6 +1,6 @@
 precision highp float;
 
-/** iteration, dot, status, _ */
+/** iteration, dot_hi, dot_lo, status */
 layout(location = 0) out vec4 pc_result;
 /** z_hi, iz_hi, dz_hi, diz_hi */
 layout(location = 1) out vec4 pc_state1;
@@ -14,7 +14,7 @@ uniform vec4 u_view;
 /** offset_hi, offset_lo */
 uniform vec4 u_offset;
 uniform float u_zero;
-/** iteration, dot, status, NEVER */
+/** iteration, dot_hi, dot_lo, status */
 uniform sampler2D u_prev_result;
 /** z_hi, iz_hi, dz_hi, diz_hi */
 uniform sampler2D u_prev_state1;
@@ -84,7 +84,7 @@ void main() {
     vec4 prevState2 = texelFetch(u_prev_state2, pixelCoord, 0);
 
     int prevIterations = int(prevResult.x);
-    float status = prevResult.z;
+    float status = prevResult.w;
 
     if(prevIterations > 0) {
         if(status == PREC_ERR || status == INF_ESC) {
@@ -118,9 +118,9 @@ void main() {
         vec2 z2x = ds_mul(z_x, z_x);
         vec2 z2y = ds_mul(z_y, z_y);
 
-        float dotZ_hi = ds_add(z2x, z2y).x;
-        if(dotZ_hi > 4.0) {
-            pc_result = vec4(float(prevIterations + i), dotZ_hi, INF_ESC, NEVER);
+        vec2 dotZ = ds_add(z2x, z2y);
+        if(dotZ.x > 4.0) {
+            pc_result = vec4(float(prevIterations + i), dotZ, INF_ESC);
             pc_state1 = vec4(z_x.x, z_y.x, dz_x.x, dz_y.x);
             pc_state2 = vec4(z_x.y, z_y.y, dz_x.y, dz_y.y);
             return;
@@ -133,7 +133,7 @@ void main() {
         z_y = ds_add(zxy2, c_y);
 
         if(z_x == checkZ_x && z_y == checkZ_y) {
-            pc_result = vec4(float(prevIterations + i), dotZ_hi, PREC_ERR, NEVER);
+            pc_result = vec4(float(prevIterations + i), dotZ, PREC_ERR);
             pc_state1 = vec4(z_x.x, z_y.x, dz_x.x, dz_y.x);
             pc_state2 = vec4(z_x.y, z_y.y, dz_x.y, dz_y.y);
             return;
@@ -150,9 +150,9 @@ void main() {
 
     float currentIteration = float(prevIterations + iterationOnFrame);
     bool outOfMaxIterations = currentIteration >= u_const.y;
-    float dotZ_hi = ds_add(ds_mul(z_x, z_x), ds_mul(z_y, z_y)).x;
+    vec2 dotZ = ds_add(ds_mul(z_x, z_x), ds_mul(z_y, z_y));
 
-    pc_result = vec4(currentIteration, dotZ_hi, outOfMaxIterations ? LIM_MAX : LIM_FRAME, NEVER);
+    pc_result = vec4(currentIteration, dotZ, outOfMaxIterations ? LIM_MAX : LIM_FRAME);
     pc_state1 = vec4(z_x.x, z_y.x, dz_x.x, dz_y.x);
     pc_state2 = vec4(z_x.y, z_y.y, dz_x.y, dz_y.y);
 }

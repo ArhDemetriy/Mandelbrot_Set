@@ -1,6 +1,6 @@
 precision highp float;
 
-/** iteration, dot, status, _ */
+/** iteration, dot, _, status */
 layout(location = 0) out vec4 pc_result;
 /** z, iz, dz, diz */
 layout(location = 1) out vec4 pc_state;
@@ -12,7 +12,7 @@ uniform vec2 u_const;
 uniform vec3 u_view;
 /** ...offset */
 uniform vec2 u_offset;
-/** iteration, dot, status, NEVER */
+/** iteration, dot, _, status */
 uniform sampler2D u_prev_result;
 /** z, iz, dz, diz */
 uniform sampler2D u_prev_state;
@@ -30,7 +30,7 @@ void main() {
 
     int prevIterations = int(prevResult.x);
 
-    float status = prevResult.z;
+    float status = prevResult.w;
     if(prevIterations > 0) {
         if(status == PREC_ERR || status == INF_ESC) {
             pc_result = prevResult;
@@ -52,14 +52,14 @@ void main() {
     for(int i = 0; i < iterationOnFrame; i++) {
         vec2 z2 = z * z;
         if((z2.x + z2.y) > 4.0) {
-            pc_result = vec4(float(prevIterations + i), (z2.x + z2.y), INF_ESC, NEVER);
+            pc_result = vec4(float(prevIterations + i), (z2.x + z2.y), NEVER, INF_ESC);
             pc_state = vec4(z, dz);
             return;
         }
 
         z = vec2((z2.x - z2.y), 2.0 * z.x * z.y) + c;
         if(z == checkZ) {
-            pc_result = vec4(float(prevIterations + i), (z2.x + z2.y), PREC_ERR, NEVER);
+            pc_result = vec4(float(prevIterations + i), (z2.x + z2.y), NEVER, PREC_ERR);
             pc_state = vec4(z, dz);
             return;
         }
@@ -75,6 +75,6 @@ void main() {
     float currentIteration = float(prevIterations + iterationOnFrame);
     bool outOfMaxIterations = currentIteration >= u_const.y;
 
-    pc_result = vec4(currentIteration, dot(z, z), outOfMaxIterations ? LIM_MAX : LIM_FRAME, NEVER);
+    pc_result = vec4(currentIteration, dot(z, z), NEVER, outOfMaxIterations ? LIM_MAX : LIM_FRAME);
     pc_state = vec4(z, dz);
 }
