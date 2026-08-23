@@ -106,18 +106,22 @@ void main() {
 
     if(passType == ZOOM) {
         vec2 oldUV = vec2(0.5) + (gl_FragCoord.xy - u_resolution.xy) * u_resolution.zw;
-
         if(oldUV.x < 0.0 || oldUV.x > 1.0 || oldUV.y < 0.0 || oldUV.y > 1.0) {
             pc_color = vec4(0.0, 0.0, 0.0, 1.0);
-        } else {
-            vec2 data = texture(u_compute_result, oldUV).xy;
-            if(data.y <= 0.0 || data.x <= 0.0) {
-                pc_color = vec4(0.0, 0.0, 0.0, 1.0);
-            } else {
-                float t = getSmoothIter(data.y, data.x);
-                pc_color = vec4(getPaletteColor(t), 1.0);
-            }
+            return;
         }
+
+        vec4 data = texture(u_compute_result, oldUV);
+        float status = round(data.w);
+        bool statusNotInfEsc = status == NEVER || status == PREC_ERR || status == LIM_FRAME || status == LIM_MAX;
+        bool dataIsBroken = data.y <= 0.0 || data.x <= 0.0;
+        if(statusNotInfEsc || dataIsBroken) {
+            pc_color = vec4(0.0, 0.0, 0.0, 1.0);
+            return;
+        }
+
+        float t = getSmoothIter(data.y, data.x);
+        pc_color = vec4(getPaletteColor(t), 1.0);
         return;
     }
 
