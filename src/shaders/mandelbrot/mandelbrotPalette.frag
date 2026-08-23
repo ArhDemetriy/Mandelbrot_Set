@@ -1,4 +1,5 @@
-precision highp float;
+precision mediump float;
+// precision highp float;
 
 out vec4 pc_color;
 
@@ -79,15 +80,46 @@ vec2 ds_mul(vec2 a, vec2 b) {
     return vec2(hi, lo);
 }
 
-vec2 getSmoothIter64(vec2 dotZ, float iter) {
-    if(dotZ.x <= 1.0)
-        return vec2(iter, 0.0);
-    float nu = log(log(dotZ.x) * u_const.y) * u_const.z;
-    return vec2(iter + 1.0 - nu, 0.0);
+// Получение точной фазы [0.0, 1.0) в f64 для одного цветового канала
+float getPhase64(vec2 t, float c) {
+    vec2 scaled = ds_mul(t, vec2(c, 0.0));
+    // fract(scaled.x) отбрасывает целые итерации без потери точности,
+    // а + scaled.y подмешивает 64-битный остаток
+    return fract(scaled.x) + scaled.y;
 }
 
 vec3 getPaletteColor64(vec2 t) {
-    return u_palette_a + u_palette_b * cos(u_const.x * (u_palette_c * t.x) + u_palette_d);
+    vec3 phase = vec3(getPhase64(t, u_palette_c.r), getPhase64(t, u_palette_c.g), getPhase64(t, u_palette_c.b));
+    return u_palette_a + u_palette_b * cos(u_const.x * phase + u_palette_d);
+}
+
+// Высокоточный расчет гладкой итерации (f64)
+vec2 getSmoothIter64(vec2 dotZ, float iter) {
+    if(dotZ.x <= 1.0) {
+        return vec2(iter, 0.0);
+    }
+
+    // 1. Точный ln(|Z|^2) через Тейлор: ln(hi + lo) = ln(hi) + lo / hi
+    float log_hi = log(dotZ.x);
+    float log_corr = dotZ.y / dotZ.x;
+    vec2 log_dotZ = ds_add(vec2(log_hi, 0.0), vec2(log_corr, 0.0));
+
+    // 2. Умножение на u_const.y = 1.0 / (2.0 * ln(2))
+    vec2 inner = ds_mul(log_dotZ, vec2(u_const.y, 0.0));
+
+    // 3. Внешний логарифм ln(inner) с уточнением по lo-части
+    float log_inner_hi = log(inner.x);
+    float log_inner_corr = inner.y / inner.x;
+    vec2 log_inner = ds_add(vec2(log_inner_hi, 0.0), vec2(log_inner_corr, 0.0));
+
+    // 4. Вычисление nu = log_inner * u_const.z = log_inner / ln(2)
+    vec2 nu = ds_mul(log_inner, vec2(u_const.z, 0.0));
+
+    // 5. Получаем добавочную часть (1.0 - nu)
+    vec2 one_minus_nu = ds_sub(vec2(1.0, 0.0), nu);
+
+    // 6. Итоговая гладкая итерация (iter + 1.0 - nu) в f64
+    return ds_add(vec2(iter, 0.0), one_minus_nu);
 }
 
 vec3 getPaletteColor(float t) {
@@ -131,8 +163,12 @@ void main() {
     float status = data.w;
 
     if(status == INF_ESC) {
-        vec2 t = getSmoothIter64(data.yz, data.x);
-        pc_color = vec4(getPaletteColor64(t), 1.0);
+        // vec2 t = getSmoothIter64(data.yz, data.x);
+        // pc_color = vec4(getPaletteColor64(t), 1.0);
+        // pc_color = vec4(getPaletteColor64(data.yz), 1.0);
+
+        float t = getSmoothIter(data.y, data.x);
+        pc_color = vec4(getPaletteColor(t), 1.0);
         return;
     }
 
