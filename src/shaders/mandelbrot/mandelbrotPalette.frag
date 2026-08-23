@@ -2,6 +2,7 @@ precision highp float;
 
 out vec4 pc_color;
 
+/** TWO_PI, 1 / (log2 * 2), 1 / log2 */
 uniform vec3 u_const;
 
 /** iteration, dot, status, _ */
@@ -29,16 +30,20 @@ uniform vec3 u_palette_d;
 #define AFTER_ZOOM -3
 
 vec3 getPaletteColor(float t) {
-    return u_palette_a + u_palette_b * cos(u_const.x * fract(u_palette_c * t) + u_palette_d);
+    return u_palette_a + u_palette_b * cos(u_const.x * (u_palette_c * t + u_palette_d));
 }
 
-float getSmoothIter(float v, float iter) {
-    float nu = log(log(v) * u_const.y) * u_const.z;
+float getSmoothIter(float dotZ, float iter) {
+    if(dotZ <= 1.0)
+        return iter;
+    float nu = log(log(dotZ) * u_const.y) * u_const.z;
     return iter + 1.0 - nu;
 }
 
 void main() {
-    if(u_pass_type == ZOOM) {
+    int passType = u_pass_type;
+
+    if(passType == ZOOM) {
         vec2 oldUV = vec2(0.5) + (gl_FragCoord.xy - u_resolution.xy) * u_resolution.zw;
 
         if(oldUV.x < 0.0 || oldUV.x > 1.0 || oldUV.y < 0.0 || oldUV.y > 1.0) {
@@ -47,9 +52,10 @@ void main() {
             vec2 data = texture(u_compute_result, oldUV).xy;
             if(data.y <= 0.0 || data.x <= 0.0) {
                 pc_color = vec4(0.0, 0.0, 0.0, 1.0);
+            } else {
+                float t = getSmoothIter(data.y, data.x);
+                pc_color = vec4(getPaletteColor(t), 1.0);
             }
-            float t = getSmoothIter(data.y, data.x);
-            pc_color = vec4(getPaletteColor(t), 1.0);
         }
         return;
     }
@@ -71,16 +77,13 @@ void main() {
     }
 
     if(status == LIM_FRAME || status == NEVER) {
-        int passType = u_pass_type;
         if(passType == REGULAR) {
             pc_color = vec4(0.0, 0.0, 0.0, 1.0);
             return;
         } else if(passType == AFTER_ZOOM) {
-            // Фолбек сохраняем прежний пиксель
             discard;
         }
     }
 
-    // undefined status
     pc_color = vec4(0.0, 0.0, 0.0, 1.0);
 }
