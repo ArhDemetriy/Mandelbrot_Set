@@ -160,6 +160,7 @@ export class ScreenPass<TTexture extends Texture = Texture> {
     const log2 = Math.log(2);
     const TWO_PI = 2.0 * Math.PI;
     return {
+      u_zero: { value: 0.0 },
       u_const: { value: new Vector3(TWO_PI, 1 / (log2 * 2), 1 / log2) },
       u_resolution: {
         /** width/2, height/2, 1 / (width * scale), 1 / (height * scale) */
