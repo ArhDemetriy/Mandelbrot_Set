@@ -16,6 +16,7 @@ import { ScreenPass } from './passes/ScreenPass';
 import { ShiftPass } from './passes/ShiftPass';
 import { getShiftDirtyRects } from './utils';
 import { ComputePass64 } from './passes/ComputePass64';
+import { bigIntPoint } from './bigIntPoint';
 
 export class MandelbrotEngine {
   private readonly quadRenderer = new QuadRenderer<ShaderMaterial>();
@@ -174,6 +175,15 @@ export class MandelbrotEngine {
   public readonly thisFreeStep: MandelbrotEngine['step'];
 
   public step(...props: Parameters<RenderCallback>) {
+    if (!this.timeoutBigInt) {
+      const [offsetX, offsetY] = this.currentOffset;
+      this.timeoutBigInt = setTimeout(() => {
+        const iterations = bigIntPoint(offsetX, offsetY);
+        console.log('BigInt one point', iterations);
+        // this.timeoutBigInt = undefined;
+      });
+    }
+
     if (this.shiftPass.existShift()) {
       this.shift(...props);
       this.screen(...props);
@@ -222,7 +232,7 @@ export class MandelbrotEngine {
       this.screen(...props);
     }
   }
-
+  private timeoutBigInt?: ReturnType<typeof setTimeout>;
   private shift(...props: Parameters<RenderCallback>) {
     const { gl } = props[0];
     let textures = this.targets.currentTextures;
